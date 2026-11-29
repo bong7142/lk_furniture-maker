@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self' file: data: blob:; img-src 'self' file: data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self' file: data:; script-src 'self' file: 'unsafe-inline'">
-<title>LK 퍼니쳐 (웹판 1.2.1)</title>
+<title>LK 퍼니쳐 (웹판 1.2.2)</title>
 <style>/* LK 퍼니쳐 — 밝은 작업대 + 청사진 파랑 + 선택 주황 */
 :root {
   --bg: #EEF1F5;
@@ -627,6 +627,20 @@ body.easy .adv { display: none !important; }
 #customFrame { width: 100%; height: 100%; border: 0; display: block; background: #1E222A; }
 #tabs .tab-custom { margin-left: 10px; }
 #tabs .tab-custom i { background: #F28C28; color: #fff; }
+/* 인쇄 미리보기: 버튼은 위 막대에 늘 보이게, 옆 목록은 스크롤, 쪽 고르기 */
+.pv-shell { grid-template-rows: minmax(0, 1fr); }
+.pv-side { min-height: 0; }
+.pv-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.pv-bar #pvPrint { min-width: 92px; font-weight: 700; }
+.pv-pick { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--ink2); margin-left: 12px; }
+.pv-pick .btn.sm { padding: 4px 9px; font-size: 12px; }
+.pv-pick input { width: 110px; padding: 5px 8px; font-size: 12.5px; }
+.pv-page .pv-chk { position: absolute; left: 0; top: -26px; font-size: 12.5px; display: inline-flex; align-items: center; gap: 5px; color: var(--ink); cursor: pointer; background: #fff; padding: 2px 8px 2px 6px; border-radius: 6px; box-shadow: 0 1px 4px rgba(0,0,0,.15); }
+.pv-page.off { opacity: .35; }
+.pv-page.off .pv-chk { opacity: 1; background: #FDE2E1; }
+.pv-pages { padding-top: 40px !important; gap: 44px !important; }
+.modal.pv { grid-template-rows: minmax(0, 1fr); grid-template-columns: minmax(0, 1fr); }
+.pv-shell { min-height: 0; height: 100%; }
 </style>
 </head>
 <body>
@@ -888,15 +902,16 @@ body.easy .adv { display: none !important; }
         <label class="chk"><input type="checkbox" data-wk="walls"> 벽·창문 그리기</label>
         <label class="chk"><input type="checkbox" data-wk="wire"> 가려진 선도 보기 (와이어)</label>
       </div>
-      <div class="pv-actions">
-        <button class="btn primary big" id="pvPrint">인쇄</button>
-        <button class="btn big" id="pvPDF">PDF로 저장</button>
-        <button class="btn" id="pvClose">닫기</button>
-      </div>
     </aside>
     <div class="pv-main">
-      <div class="pv-bar"><span id="pvInfo"></span><span class="grow"></span>
-        <div class="seg" id="pvZoom"><button data-z="fit" class="on">한 장씩 맞춤</button><button data-z="width">폭 맞춤</button></div></div>
+      <div class="pv-bar"><span id="pvInfo"></span>
+        <span class="pv-pick">쪽 고르기 <button class="btn sm" id="pvAll">모두</button><button class="btn sm" id="pvNone">모두 해제</button>
+          <input id="pvRange" placeholder="예: 1-3, 5" title="인쇄할 쪽 번호 (예: 1-3, 5) — Enter"></span>
+        <span class="grow"></span>
+        <div class="seg" id="pvZoom"><button data-z="fit" class="on">한 장씩 맞춤</button><button data-z="width">폭 맞춤</button></div>
+        <button class="btn primary" id="pvPrint">인쇄</button>
+        <button class="btn" id="pvPDF">PDF로 저장</button>
+        <button class="btn" id="pvClose" title="닫기 (Esc)">닫기</button></div>
       <div class="pv-pages" id="pvPages"></div>
     </div>
   </div>
@@ -6802,9 +6817,41 @@ function renderPreview() {
   pv.cur = doc;
   $('#pvInfo').textContent = `${doc.title} · ${doc.size.replace(' landscape', ' 가로').replace(' portrait', ' 세로')} · ${doc.pages.length}쪽`;
   const box = $('#pvPages');
-  box.innerHTML = doc.pages.map((_, i) => `<div class="pv-page"><iframe style="width:${doc.w}mm;height:${doc.h}mm"></iframe><span class="pno">${i + 1} / ${doc.pages.length}</span></div>`).join('');
+  // 쪽 고르기: 같은 문서·같은 쪽 수면 고른 것 유지, 아니면 모두 선택
+  const key = doc.kind + '|' + doc.pages.length;
+  if (pv.pickKey !== key) { pv.pickKey = key; pv.off = new Set(); }
+  box.innerHTML = doc.pages.map((_, i) => `<div class="pv-page${pv.off.has(i) ? ' off' : ''}" data-i="${i}"><iframe style="width:${doc.w}mm;height:${doc.h}mm"></iframe>
+    <label class="pv-chk" title="이 쪽 인쇄"><input type="checkbox" ${pv.off.has(i) ? '' : 'checked'}> ${i + 1}쪽 인쇄</label><span class="pno">${i + 1} / ${doc.pages.length}</span></div>`).join('');
   $$('.pv-page iframe', box).forEach((fr, i) => { fr.srcdoc = docHTML([doc.pages[i]], doc.title, doc.size); });
+  $$('.pv-chk input', box).forEach((cb, i) => cb.onchange = () => { if (cb.checked) pv.off.delete(i); else pv.off.add(i); pvPickInfo(); });
+  pvPickInfo();
   fitPreview();
+}
+// 고른 쪽만 담은 문서
+function pvPicked() {
+  const d = pv.cur; if (!d) return null;
+  return Object.assign({}, d, { pages: d.pages.filter((_, i) => !pv.off.has(i)) });
+}
+function pvPickInfo() {
+  const d = pv.cur; if (!d) return;
+  const n = d.pages.length, m = n - pv.off.size;
+  $$('#pvPages .pv-page').forEach((pg, i) => { pg.classList.toggle('off', pv.off.has(i)); const cb = $('.pv-chk input', pg); if (cb) cb.checked = !pv.off.has(i); });
+  $('#pvInfo').textContent = `${d.title} · ${d.size.replace(' landscape', ' 가로').replace(' portrait', ' 세로')} · ${n}쪽` + (m < n ? ` 중 ${m}쪽 인쇄` : '');
+  $('#pvPrint').textContent = m < n ? `인쇄 (${m}쪽)` : '인쇄';
+  $('#pvPrint').disabled = $('#pvPDF').disabled = m === 0;
+  const ranges = []; let a = null;
+  for (let i = 0; i <= n; i++) { const on = i < n && !pv.off.has(i); if (on && a === null) a = i; if (!on && a !== null) { ranges.push(a === i - 1 ? `${a + 1}` : `${a + 1}-${i}`); a = null; } }
+  if (document.activeElement !== $('#pvRange')) $('#pvRange').value = m === n ? '' : ranges.join(', ');
+}
+function pvSetRange(txt) {
+  const n = pv.cur ? pv.cur.pages.length : 0; const keep = new Set();
+  for (const part of String(txt).split(/[,\s]+/).filter(Boolean)) {
+    const m = part.match(/^(\d+)(?:[-~](\d+))?$/); if (!m) continue;
+    const a = Math.max(1, +m[1]), b = Math.min(n, m[2] ? +m[2] : +m[1]);
+    for (let i = Math.min(a, b); i <= Math.max(a, b); i++) keep.add(i - 1);
+  }
+  if (!String(txt).trim()) { pv.off = new Set(); } else { pv.off = new Set([...Array(n).keys()].filter(i => !keep.has(i))); }
+  pvPickInfo();
 }
 function fitPreview() {
   const box = $('#pvPages');
@@ -7089,8 +7136,12 @@ function bind() {
   $('#btnPreview').onclick = () => openPreview(state.page === 'quote' ? 'quote-customer' : state.page === 'cutlist' ? 'cutlist' : state.page === 'optimize' ? 'sheets' : null);
   $('#btnPreviewDesign').onclick = () => { pv.fid = state.sel.fid || ''; openPreview(state.canvasMode === 'production' ? 'draw-production' : 'draw-customer'); };
   $('#pvClose').onclick = () => ($('#previewModal').hidden = true);
-  $('#pvPrint').onclick = () => pv.cur && printDoc(pv.cur);
-  $('#pvPDF').onclick = () => pv.cur && saveDocPDF(pv.cur);
+  $('#pvPrint').onclick = () => pv.cur && printDoc(pvPicked());
+  $('#pvAll').onclick = () => { pv.off = new Set(); pvPickInfo(); };
+  $('#pvNone').onclick = () => { pv.off = new Set(pv.cur ? pv.cur.pages.map((_, i) => i) : []); pvPickInfo(); };
+  $('#pvRange').onkeydown = (e) => { if (e.key === 'Enter') { pvSetRange(e.target.value); e.target.blur(); } };
+  $('#pvRange').onchange = (e) => pvSetRange(e.target.value);
+  $('#pvPDF').onclick = () => pv.cur && saveDocPDF(pvPicked());
   $$('#pvPaper button').forEach(b => b.onclick = () => { pv.paper = b.dataset.p; renderPreview(); });
   $('#pvSide').onchange = (e) => { pv.side = e.target.checked; renderPreview(); };
   $('#pvIso').onchange = (e) => { pv.iso = e.target.checked; renderPreview(); };
