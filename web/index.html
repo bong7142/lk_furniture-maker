@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self' file: data: blob:; img-src 'self' file: data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self' file: data:; script-src 'self' file: 'unsafe-inline'">
-<title>LK 퍼니쳐 (웹판 1.2.2)</title>
+<title>LK 퍼니쳐 (웹판 1.2.3)</title>
 <style>/* LK 퍼니쳐 — 밝은 작업대 + 청사진 파랑 + 선택 주황 */
 :root {
   --bg: #EEF1F5;
@@ -4928,7 +4928,7 @@ function quickBar(f, svg) {
   $$('[data-q]', qb).forEach(b => b.onclick = (e) => {
     e.stopPropagation();
     const q = b.dataset.q;
-    if (q === 'close') { state.sel.mid = null; renderCanvas(); renderInspector(); return; }
+    if (q === 'close') { qb.hidden = true; state.sel.mid = null; renderCanvas(); renderInspector(); return; }
     if (q === 'narrow' || q === 'wide') {
       const d = q === 'wide' ? 50 : -50;
       if (row.modules.filter(x => x.kind !== 'corner').length < 2) { toast('이 줄에 칸이 하나뿐이라 폭은 벽 길이로 정해져요. 벽 길이를 바꾸거나 [둘로 나누기]를 먼저 하세요.', true); return; }
@@ -5210,6 +5210,7 @@ function setSketch(on) {
 const keep3d = (g) => state.doors || g.type !== 'sdoor' && (!['door', 'drawer', 'channel'].includes(g.type) || !state.calc.geo.some(b => b.type === 'body' && b.m === g.m));
 function renderCanvas() {
   const f = findF(state.sel.fid);
+  { const qb0 = $('#quickBar'); if (qb0 && state.view !== '2d') qb0.hidden = true; }   // 빠른 메뉴는 정면도에서만
   const box = $('#canvas');
   $('#canvasTitle').textContent = f ? (f.group ? `${f.name.replace(/ [ABC]면$/, '')} · ${E.wallLabel(f)}` : f.name) : '가구를 추가하세요';
   renderMiniMap(f);
@@ -5616,6 +5617,14 @@ function cornerEditor(box, f, row, m, set) {
     info.innerHTML = `<div class="ci-bar">${ci.side === 'L' ? `<span class="hid" style="flex:${ci.hidden}">가려짐 ${ci.hidden}</span><span class="mg" style="flex:${Math.max(ci.mung, 160)}">멍 ${ci.mung}</span><span class="dr" style="flex:${ci.doorW}">문 ${ci.doorW}</span>`
       : `<span class="dr" style="flex:${ci.doorW}">문 ${ci.doorW}</span><span class="mg" style="flex:${Math.max(ci.mung, 160)}">멍 ${ci.mung}</span><span class="hid" style="flex:${ci.hidden}">가려짐 ${ci.hidden}</span>`}</div><small>${esc(sumTxt)}</small>`;
     box.appendChild(prop('정면에서 본 코너장', info, partner ? `${partner} 장이 앞을 막는 곳 = 가려짐` : ''));
+    // 깊이: 코너장은 줄 깊이를 따라감 / 가려짐은 상대 면 장 깊이 + 문 두께 (고정 아님)
+    const side0 = E.cornerSide(row, m), j0 = f.joins && f.joins[side0], pf = j0 && findF(j0.to);
+    const pr = pf && pf.rows.find(r => r.kind === row.kind && !r.back);
+    const dT = S().doorT || 18;
+    box.appendChild(prop(`코너장 깊이 (${E.wallLabel(f)} ${row.label} 줄)`, numIn(row.depth, 10, set(v => { if (v > 0) row.depth = Math.max(150, Math.round(v)); })),
+      `코너장은 줄 깊이를 따라가요 · 바꾸면 ${E.wallLabel(f)} ${row.label} 줄 전체가 같이 바뀌어요`));
+    if (pr) box.appendChild(prop(`가려짐 = ${partner} ${pr.label} 깊이 + 문 ${dT}`, numIn(pr.depth, 10, set(v => { if (v > 0) pr.depth = Math.max(150, Math.round(v)); })),
+      `지금 ${pr.depth} + ${dT} = ${pr.depth + dT} · ${partner} 깊이를 바꾸면 가려짐이 같이 바뀌어요`));
     box.appendChild(prop('멍 크기 (멍판으로 가리는 폭)', numIn(m.mung != null && m.mung !== '' ? m.mung : S().mung, 5, set(v => (m.mung = v))), `기본 ${S().mung} · 손잡이·문이 안 부딪히게`));
     box.appendChild(prop('문 폭', numIn(m.cdoorW || '', 10, set(v => (m.cdoorW = v)), String(row.kind === 'upper' ? S().cornerDoorUpper : S().cornerDoorBase)), '비우면 설정의 기본값'));
     if (!partner) box.appendChild(prop('가려지는 폭', numIn(m.blindW || '', 10, set(v => (m.blindW = v)), String(row.depth + (S().doorT || 18))), '맞닿는 장의 깊이 + 문 두께'));
@@ -5623,6 +5632,7 @@ function cornerEditor(box, f, row, m, set) {
     box.appendChild(prop('문 개수', segBtns([[1, '1짝'], [2, '2짝']], m.doors || 1, set(v => (m.doors = v)))));
     if ((m.doors || 1) === 1) box.appendChild(prop('경첩 위치', segBtns([['L', '왼쪽'], ['R', '오른쪽']], m.hinge || 'L', set(v => (m.hinge = v))), ci.side === 'R' ? '보통 코너 반대쪽(왼쪽)' : '보통 코너 반대쪽(오른쪽)'));
   } else {
+    box.appendChild(prop(`오각장 깊이 (${E.wallLabel(f)} ${row.label} 줄)`, numIn(row.depth, 10, set(v => { if (v > 0) row.depth = Math.max(150, Math.round(v)); })), `오각장은 줄 깊이를 따라가요 · 바꾸면 ${E.wallLabel(f)} ${row.label} 줄 전체가 같이 바뀌어요`));
     box.appendChild(prop('이 면 쪽 폭', numIn(m.width, 10, set(v => { m.auto = false; m.width = Math.max(row.depth + 150, v || 0); }))));
     box.appendChild(prop(partner ? `${partner} 쪽 폭` : '옆 벽 쪽 폭', numIn(m.pentaB || m.width, 10, set(v => (m.pentaB = v))), partner ? `${partner}은 이만큼 비우고 시작해요` : ''));
     const dw = Math.hypot((ci.Wa || m.width) - row.depth, (ci.Wb || m.width) - row.depth);
