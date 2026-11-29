@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self' file: data: blob:; img-src 'self' file: data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self' file: data:; script-src 'self' file: 'unsafe-inline'">
-<title>LK 퍼니쳐 (웹판 1.2.3)</title>
+<title>LK 퍼니쳐 (웹판 1.2.4)</title>
 <style>/* LK 퍼니쳐 — 밝은 작업대 + 청사진 파랑 + 선택 주황 */
 :root {
   --bg: #EEF1F5;
@@ -641,6 +641,14 @@ body.easy .adv { display: none !important; }
 .pv-pages { padding-top: 40px !important; gap: 44px !important; }
 .modal.pv { grid-template-rows: minmax(0, 1fr); grid-template-columns: minmax(0, 1fr); }
 .pv-shell { min-height: 0; height: 100%; }
+/* 빠른 메뉴: 크기 바로 고치기 */
+#quickBar { flex-wrap: wrap; max-width: min(760px, calc(100% - 16px)); }
+#quickBar .qb-dim { flex-basis: 100%; display: flex; align-items: center; gap: 10px; padding: 6px 2px 0; margin-top: 4px; border-top: 1px solid rgba(255,255,255,.12); }
+#quickBar .qb-dim label { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; opacity: .9; }
+#quickBar .qb-dim input { width: 74px; padding: 4px 6px; border-radius: 6px; border: 1px solid #3B4A63; background: #0F1520; color: #FFD43B; font-weight: 700; font-size: 13px; text-align: right; }
+#quickBar .qb-dim input:disabled { color: #8A93A3; }
+#quickBar .qb-dim input:focus { outline: 2px solid #F28C28; }
+#quickBar .qb-note { font-size: 11px; opacity: .6; margin-left: auto; }
 </style>
 </head>
 <body>
@@ -4918,13 +4926,45 @@ function quickBar(f, svg) {
   if (m.kind === 'door' || m.kind === 'open' || corner) B.push(['sep'], ['shM', '선반 −', '선반 하나 빼기'], ['shP', '선반 +', '선반 하나 더']);
   if (!corner) B.push(['sep'], ['split', '둘로 나누기', '이 칸을 같은 폭 두 칸으로'], ['del', '🗑 지우기', '이 칸 지우기 (옆 칸이 채워요)']);
   qb.innerHTML = `<span class="qb-t">${esc(m.label || ({ door: '문장', drawer: '서랍장', open: '오픈장', corner: m.ctype === 'penta' ? '오각장' : '코너장', appl: '기구장' }[m.kind] || '칸'))} <b>${curW}</b></span>` +
-    B.map(b => b[0] === 'sep' ? '<i></i>' : `<button data-q="${b[0]}" title="${b[2]}" class="${(b[0] === 'door1' && m.kind === 'door' && m.doors === 1) || (b[0] === 'door2' && m.kind === 'door' && m.doors === 2) || (b[0] === m.kind && m.kind !== 'door') ? 'on' : ''}">${b[1]}</button>`).join('') + `<button class="x" data-q="close" title="닫기">✕</button>`;
+    B.map(b => b[0] === 'sep' ? '<i></i>' : `<button data-q="${b[0]}" title="${b[2]}" class="${(b[0] === 'door1' && m.kind === 'door' && m.doors === 1) || (b[0] === 'door2' && m.kind === 'door' && m.doors === 2) || (b[0] === m.kind && m.kind !== 'door') ? 'on' : ''}">${b[1]}</button>`).join('') + `<button class="x" data-q="close" title="닫기">✕</button>` +
+    // 크기 바로 고치기: 폭(이 칸) · 깊이(이 칸, 앞면 맞춤 / 코너장은 줄) · 높이(줄 전체)
+    `<div class="qb-dim">
+      <label title="${corner ? '코너장 폭 = 문 + 멍 + 가려짐 (오른쪽 칸 설정에서 바꿈)' : '이 칸 폭 — 옆 칸이 늘거나 줄어요'}">폭<input data-d="w" type="number" step="10" value="${curW}" ${corner ? 'disabled' : ''}></label>
+      <label title="${corner ? '코너장은 줄 깊이를 따라가요 — 이 줄 전체 깊이가 바뀌어요' : '이 칸만 얕게 (앞면은 옆 칸과 한 줄, 벽 쪽을 띄움)'}">깊이<input data-d="d" type="number" step="10" value="${corner ? row.depth : (m.depth > 0 && m.depth < row.depth ? m.depth : row.depth)}"></label>
+      <label title="높이는 ${esc(row.label)} 줄 전체가 같이 바뀌어요">높이<input data-d="h" type="number" step="10" value="${row.height}"></label>
+      <span class="qb-note">${corner ? '깊이·높이: 줄 전체' : '높이: 줄 전체'}</span>
+    </div>`;
   qb.hidden = false;
   const r = hit.getBoundingClientRect(), cr = col.getBoundingClientRect();
   const qw = qb.offsetWidth || 520;
   qb.style.left = Math.max(8, Math.min(cr.width - qw - 8, r.left - cr.left + r.width / 2 - qw / 2)) + 'px';
   qb.style.top = Math.max(56, r.top - cr.top - qb.offsetHeight - 10) + 'px';
   const ensureAuto = () => { if (!row.modules.some(x => x.auto && x.kind !== 'corner')) { const i = row.modules.indexOf(m); const nb = row.modules[i + 1] && row.modules[i + 1].kind !== 'corner' ? row.modules[i + 1] : row.modules[i - 1]; if (nb && nb.kind !== 'corner') nb.auto = true; } };
+  $$('.qb-dim input', qb).forEach(inp => {
+    inp.onkeydown = (e) => { e.stopPropagation(); if (e.key === 'Enter') inp.blur(); if (e.key === 'Escape') { inp.value = inp.defaultValue; inp.blur(); } };
+    inp.onclick = (e) => e.stopPropagation();
+    inp.onchange = () => {
+      const v = Math.round(+inp.value || 0); const k = inp.dataset.d;
+      if (k === 'w') {
+        if (v === curW || v < 150) { if (v < 150) toast('폭은 150mm 이상이어야 해요.', true); inp.value = curW; return; }
+        if (row.modules.filter(x => x.kind !== 'corner').length < 2) { toast('이 줄에 칸이 하나뿐이라 폭은 벽 길이로 정해져요. [둘로 나누기]를 먼저 하세요.', true); inp.value = curW; return; }
+        const i = row.modules.indexOf(m);
+        const apply = () => { m.auto = false; m.width = v; row.modules.forEach((x, kk) => { if (kk !== i && x.kind !== 'corner' && !x.auto && Math.abs(kk - i) === 1) x.auto = true; }); ensureAuto(); };
+        const keep = row.modules.map(x => [x, x.auto, x.width]); apply();
+        const bad = E.layoutRow(row).warnings.length; keep.forEach(([x, a, w]) => { x.auto = a; x.width = w; });
+        if (bad) { toast(`옆 칸이 너무 좁아져서 ${v}로 할 수 없어요.`, true); inp.value = curW; return; }
+        withDiff(`칸 폭 ${curW} → ${v}`, apply);
+      } else if (k === 'd') {
+        if (v < 150) { toast('깊이는 150mm 이상이어야 해요.', true); return renderCanvas(); }
+        if (corner) { withDiff(`${row.label} 줄 깊이 ${row.depth} → ${v}`, () => { row.depth = v; }); return; }
+        if (v > row.depth) { toast(`줄 깊이(${row.depth})보다 깊게는 못 해요. 앞면을 맞추면 벽을 뚫게 돼요. 줄 전체를 깊게 하려면 가구 전체 > ${row.label} 줄 깊이를 바꾸세요.`, true); return renderCanvas(); }
+        withDiff(v === row.depth ? '칸 깊이 줄과 같게' : `칸 깊이 ${v} (벽 쪽 ${row.depth - v} 띄움)`, () => { m.depth = v === row.depth ? null : v; });
+      } else if (k === 'h') {
+        if (v < 150) { toast('높이는 150mm 이상이어야 해요.', true); return renderCanvas(); }
+        withDiff(`${row.label} 줄 높이 ${row.height} → ${v}`, () => { row.height = v; });
+      }
+    };
+  });
   $$('[data-q]', qb).forEach(b => b.onclick = (e) => {
     e.stopPropagation();
     const q = b.dataset.q;
