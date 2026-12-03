@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self' file: data: blob:; img-src 'self' file: data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self' file: data:; script-src 'self' file: 'unsafe-inline'">
-<title>LK 퍼니쳐 (웹판 1.2.5)</title>
+<title>LK 퍼니쳐 (웹판 1.2.6)</title>
 <style>/* LK 퍼니쳐 — 밝은 작업대 + 청사진 파랑 + 선택 주황 */
 :root {
   --bg: #EEF1F5;
@@ -2184,7 +2184,7 @@ body.easy .adv { display: none !important; }
           const sideName = integ ? (sb > 0 ? `측판 (걸레받이 일체 · 앞 아래 ${sb}×${ph} 따냄)` : '측판 (걸레받이 일체)') : '측판';
           const gap = S.doorGap;
           const chH = (type) => type === 'C' ? (S.channelC || 0) : type === 'wood' ? (S.channelWood || 0) : (HANDLE[type] && HANDLE[type].kind === 'edge') ? ((S.barH && S.barH[type]) || 0) : 0;
-          const rowHandle = row.handle || 'handle';
+          const rowHandle = m.handle || row.handle || 'handle';   // 장마다 손잡이 따로 (없으면 줄 손잡이)
           const midHandle = m.midHandle || 'handle';
           const outerBottom = row.kind === 'upper';                // 상부장은 찬넬이 아래쪽
           const handleFor = (z, count, wch) => {
@@ -2401,8 +2401,10 @@ body.easy .adv { display: none !important; }
             flush();
           } else if (housing) {
             // 기구 칸 구간(아래→위) 정하고 나머지는 문/서랍
+            let stk = 0;    // 위아래 장: 기구 칸을 장 아래부터 차례로 (키큰장 기준 높이 무시)
             const sl = AP.slots.map(sl0 => {
               let a, b;
+              if (ov) { a = stk; b = Math.min(H, a + Math.max(80, sl0.at === 'floor' && !ph ? sl0.h : sl0.at === 'floor' ? sl0.h - ph : sl0.h)); if (sl0.at === 'floor' && stk === 0 && ph) floorSlot = sl0; stk = b; return { a, b, face: sl0.face }; }
               if (sl0.at === 'top') { b = H; a = H - sl0.h; }
               else if (sl0.at === 'bottom') { a = 0; b = sl0.h; }
               else if (sl0.at === 'floor') { a = 0; b = Math.max(80, sl0.h - ph); floorSlot = sl0; }
@@ -4868,9 +4870,12 @@ function renderApplLibrary(f, found, kinds) {
     : found ? `누르면 선택한 칸에 넣어요. 싱크볼·수전·쿡탑은 하부장 칸 상판 위에 얹혀요.` : '칸을 먼저 누르고 기구를 고르세요. 가전·후드는 칸을 고르지 않으면 줄 끝에 추가돼요.';
   const grid = $('#libGrid');
   grid.innerHTML = '';
-  const groups = [...new Set(E.APPLIANCES.map(a => a.group))];
+  const pieceSel = found && found.parent;
+  if (pieceSel) $('#libHint').textContent = '위아래로 나눈 장이 선택됐어요. 누르면 이 장만 기구장으로 바뀌고, 장 높이가 기구 칸에 맞춰져요.';
+  const groups = pieceSel ? ['위아래 장에 넣는 기구장'] : [...new Set(E.APPLIANCES.map(a => a.group))];
   for (const gname of groups) {
-    const list = E.APPLIANCES.filter(a => a.group === gname && (a.top ? kinds.includes('base') : a.rows.some(r => kinds.includes(r))));
+    const list = pieceSel ? PIECE_APPL().slice().sort((a, b) => (b.rows.includes('tall') ? 1 : 0) - (a.rows.includes('tall') ? 1 : 0)).filter((a, i, arr) => arr.findIndex(b => b.name.replace(/ \(.*\)/, '') === a.name.replace(/ \(.*\)/, '')) === i)
+      : E.APPLIANCES.filter(a => a.group === gname && (a.top ? kinds.includes('base') : a.rows.some(r => kinds.includes(r))));
     if (!list.length) continue;
     const h = document.createElement('div'); h.className = 'lib-group'; h.textContent = gname; grid.appendChild(h);
     for (const ap of list) {
@@ -4880,7 +4885,7 @@ function renderApplLibrary(f, found, kinds) {
       t.className = 'lib-tile appl' + (on ? ' on' : ''); t.draggable = !ap.top;
       t.title = [ap.name, ap.desc, ap.w ? `폭 ${ap.w}mm` : ''].filter(Boolean).join(' · ');
       t.innerHTML = `<div class="th">${applCache[ap.id]}</div><span></span>${ap.desc ? `<small></small>` : ''}`;
-      $('span', t).textContent = ap.name; if (ap.desc) $('small', t).textContent = ap.desc;
+      $('span', t).textContent = pieceSel ? ap.name.replace(/ \((키큰|하부)\)/, '') : ap.name; if (ap.desc) $('small', t).textContent = ap.desc;
       t.onclick = () => applyAppl(ap, found ? found.m.id : null);
       t.addEventListener('dragstart', (e) => { e.dataTransfer.setData('text/lk-lib', JSON.stringify({ appl: ap.id })); e.dataTransfer.effectAllowed = 'copy'; });
       grid.appendChild(t);
@@ -4900,6 +4905,13 @@ function applyAppl(ap, targetMid) {
     changed(); toast(fm.m[ap.top] ? `${ap.name}을(를) 얹었어요.` : `${ap.name}을(를) 뺐어요.`); return;
   }
   const mk = () => { const m = E.newModule({ kind: 'appl', appl: ap.id, label: '', shelves: 0, doors: 1 }); m.auto = false; m.width = ap.w || 600; return m; };
+  if (fm && fm.parent && ap.mode === 'housing') {
+    const old = fm.m, nm = mk(); nm.id = old.id; nm.auto = false;
+    if (old.depth > 0) nm.depth = old.depth; if (old.handle) nm.handle = old.handle;
+    nm.h = pieceFitH(fm, ap);   // 장 높이 = 기구 칸 높이 (나머지는 다른 장이 나눠 가짐)
+    fm.parent.stack.splice(fm.k, 1, nm); state.sel.mid = nm.id; if (f.free) freeStackFit(fm.row); changed();
+    toast(`${ap.name.replace(/ \((키큰|하부)\)/, '')}(으)로 바꿨어요. 이 장 높이 ${nm.h}mm (바꾸려면 높이 입력).`); return;
+  }
   if (fm && ap.rows.includes(fm.row.kind)) {
     const old = fm.m;
     const nm = mk(); nm.id = old.id; nm.width = old.auto ? (ap.w || 600) : old.width;
@@ -5671,6 +5683,15 @@ function inspectModule(box, f, fm) {
   if (m.kind === 'drawer') {
     box.appendChild(prop('서랍 개수', stepper(m.drawers || 1, 1, 6, set(v => { m.drawers = v; m.drawerH = null; }))));
     box.appendChild(drawerHeightsEditor(f, row, m));
+  }
+  if (['door', 'drawer', 'appl', 'corner'].includes(m.kind)) {
+    const hv = m.handle || '';
+    const hsel = handleSelect(m.handle || row.handle || 'handle', set(v => { m.handle = v; }));
+    const wrapH = document.createElement('div');
+    const rb = document.createElement('button'); rb.className = 'btn small'; rb.textContent = `줄 손잡이 따르기${hv ? '' : ' ✓'}`; rb.style.marginTop = '6px';
+    rb.onclick = set(() => { delete m.handle; });
+    wrapH.append(hsel, rb);
+    box.appendChild(prop('이 장 손잡이', wrapH, hv ? '이 장만 따로 정한 손잡이예요' : `지금은 ${esc(row.label)} 줄 손잡이를 따라요 · 바꾸면 이 장만 바뀌어요`));
   }
   if ((m.kind === 'drawer' && (m.drawers || 1) >= 2) || (m.kind === 'door' && (m.topDrawers || 0) > 0)) {
     box.appendChild(prop(m.kind === 'door' ? '서랍과 문 사이 손잡이' : '서랍 사이 손잡이', handleSelect(m.midHandle || 'handle', set(v => (m.midHandle = v))), handleNote(m.midHandle || 'handle')));
@@ -7713,7 +7734,7 @@ function quickBarPiece(f, fm, qb, hit, col) {
   const L = pieceLayout(fm), curH = Math.round(L.b - L.a);
   const pcell = E.layoutRow(row).cells.find(c => c.m === parent), curW = pcell ? Math.round(pcell.w) : parent.width;
   const curD = m.depth > 0 && m.depth < row.depth ? m.depth : row.depth;
-  const nm = m.kind === 'appl' ? ((E.APPL[m.appl] || {}).name || '기구장') : ({ door: '문장', drawer: '서랍장', open: '오픈장' }[m.kind] || '장');
+  const nm = m.kind === 'appl' ? ((E.APPL[m.appl] || {}).name || '기구장').replace(/ \((키큰|하부)\)/, '') : ({ door: '문장', drawer: '서랍장', open: '오픈장' }[m.kind] || '장');
   const pos = fm.k === 0 ? '맨 아래' : fm.k === parent.stack.length - 1 ? '맨 위' : `아래에서 ${fm.k + 1}번째`;
   const on = (c) => c ? 'on' : '';
   qb.innerHTML = `<span class="qb-t">${pos} · ${esc(nm)} <b>${curW}×${curH}</b></span>
@@ -7739,7 +7760,7 @@ function quickBarPiece(f, fm, qb, hit, col) {
       if (q === 'close') { qb.hidden = true; state.sel.mid = null; renderCanvas(); renderInspector(); return; }
       if (q === 'split') { withDiff('장 위아래로 나누기', () => { state.sel.mid = pieceSplit(fm).id; }); return; }
       if (q === 'del') { withDiff('위아래 장 하나 지우기', () => { state.sel.mid = pieceDelete(fm); }); return; }
-      if (q === 'appl') { if (!b.value) return; const ap = E.APPL[b.value]; withDiff(`${ap.name.replace(/ \(.*\)/, '')}(으)로`, () => { m.kind = 'appl'; m.appl = ap.id; if (!m.h) m.h = Math.max(...ap.slots.map(sl => sl.h)) + (ap.rest ? 0 : 0); }); return; }
+      if (q === 'appl') { if (!b.value) return; const ap = E.APPL[b.value]; withDiff(`${ap.name.replace(/ \(.*\)/, '')}(으)로`, () => { m.kind = 'appl'; m.appl = ap.id; m.h = pieceFitH(fm, ap); if (f.free) freeStackFit(fm.row); }); return; }
       if (q === 'door1' || q === 'door2') { m.kind = 'door'; m.doors = q === 'door1' ? 1 : 2; m.appl = null; }
       else if (q === 'drawer') { m.kind = 'drawer'; m.drawers = m.drawers || 2; m.appl = null; }
       else if (q === 'open') { m.kind = 'open'; m.shelves = Math.max(1, m.shelves || 1); m.appl = null; }
@@ -7808,6 +7829,12 @@ function freeStackFit(row) {
   let need = row.height;
   for (const m of row.modules) if (m.stack && m.stack.every(p => p.h > 0)) need = Math.max(need, m.stack.reduce((a, p) => a + p.h, 0));
   row.height = need;
+}
+
+// 위아래 장에 기구를 넣을 때 장 높이: 기구 칸 합 (맨 아래 장의 바닥 칸은 걸레받이만큼 빼요)
+function pieceFitH(fm, ap) {
+  const ph = fm.k === 0 && fm.row.support !== 'none' && fm.row.support !== 'wall' ? (+fm.row.plinth || 0) : 0;
+  return Math.max(150, ap.slots.reduce((a, s) => a + (s.at === 'floor' ? s.h - ph : s.h), 0));
 }
 </script>
 <script>/* LK 퍼니쳐 — 상판 발주
